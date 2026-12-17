@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Interactive Applications of Partial Derivatives</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent2: #f43f5e;
+      --accent3: #10b981;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+    header {
+      padding: 1rem 1.5rem;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+    }
+    header h1 { font-size: 1.2rem; font-weight: 700; color: var(--accent); }
+    header p { font-size: 0.85rem; color: var(--muted); }
+    nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      padding: 0.75rem 1.5rem;
+      background: #131c31;
+      border-bottom: 1px solid var(--border);
+    }
+    .tab-btn {
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 0.5rem 1rem;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.88rem;
+      font-weight: 600;
+      transition: all 0.15s;
+    }
+    .tab-btn:hover { border-color: var(--accent); }
+    .tab-btn.active {
+      background: var(--accent);
+      color: #0f172a;
+      border-color: var(--accent);
+    }
+    main {
+      display: grid;
+      grid-template-columns: 1fr 330px;
+      gap: 1rem;
+      padding: 1rem 1.5rem;
+      flex: 1;
+    }
+    @media (max-width: 860px) {
+      main { grid-template-columns: 1fr; }
+    }
+    .canvas-wrap {
+      position: relative;
+      background: #0b1120;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      min-height: 460px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    canvas { width: 100%; height: 100%; display: block; cursor: grab; }
+    canvas:active { cursor: grabbing; }
+    .hint {
+      position: absolute;
+      bottom: 10px;
+      left: 12px;
+      font-size: 0.78rem;
+      color: var(--muted);
+      background: rgba(15, 23, 42, 0.75);
+      padding: 4px 8px;
+      border-radius: 4px;
+      pointer-events: none;
+    }
+    .sidebar {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+    .sidebar h2 { font-size: 1.05rem; color: var(--accent); }
+    .desc { font-size: 0.86rem; line-height: 1.45; color: #cbd5e1; }
+    .formula-box {
+      background: #0f172a;
+      border-left: 3px solid var(--accent);
+      padding: 0.65rem 0.8rem;
+      font-family: monospace;
+      font-size: 0.85rem;
+      border-radius: 4px;
+      color: #e2e8f0;
+    }
+    .control-group { display: flex; flex-direction: column; gap: 0.35rem; }
+    .control-group label {
+      font-size: 0.83rem;
+      display: flex;
+      justify-content: space-between;
+      color: #e2e8f0;
+    }
+    input[type="range"] { width: 100%; accent-color: var(--accent); }
+    .readout {
+      background: #0f172a;
+      padding: 0.75rem;
+      border-radius: 6px;
+      font-size: 0.84rem;
+      line-height: 1.55;
+      border: 1px solid var(--border);
+    }
+    .badge-x { color: #38bdf8; font-weight: bold; }
+    .badge-y { color: #f43f5e; font-weight: bold; }
+    .badge-g { color: #10b981; font-weight: bold; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Applications of Partial Derivatives — 3D Interactive Lab</h1>
+    <p>Multivariable Calculus Visualizations (Self-Contained HTML5 Canvas)</p>
+  </div>
+</header>
+
+<nav id="tabs">
+  <button class="tab-btn active" data-tab="tangent">1. Tangent Plane & Slices</button>
+  <button class="tab-btn" data-tab="gradient">2. Gradient & Steepest Ascent</button>
+  <button class="tab-btn" data-tab="heat">3. 2D Heat Plate Profile</button>
+  <button class="tab-btn" data-tab="lagrange">4. Lagrange Optimization</button>
+</nav>
+
+<main>
+  <div class="canvas-wrap">
+    <canvas id="simCanvas"></canvas>
+    <div class="hint">Drag to rotate 3D view &bull; Scroll to zoom</div>
+  </div>
+
+  <aside class="sidebar" id="sidebar"></aside>
+</main>
+
+<script>
+  const canvas = document.getElementById("simCanvas");
+  const ctx = canvas.getContext("2d");
+  const sidebar = document.getElementById("sidebar");
+
+  let activeTab = "tangent";
+  let rotX = 0.62;
+  let rotZ = -0.65;
+  let zoom = 1.0;
+  let isDragging = false;
+  let lastMouse = { x: 0, y: 0 };
+
+  const state = {
+    x0: 0.8,
+    y0: -0.6,
+    heatPower: 1.2,
+    constraintC: 1.4
+  };
+
+  function resizeCanvas() {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    canvas.width = rect.width * window.devicePixelRatio;
+    canvas.height = rect.height * window.devicePixelRatio;
+    ctx.setTransform(window.devicePixelRatio, 0, 0, window.devicePixelRatio, 0, 0);
+  }
+  window.addEventListener("resize", resizeCanvas);
+  resizeCanvas();
+
+  canvas.addEventListener("mousedown", (e) => {
+    isDragging = true;
+    lastMouse = { x: e.clientX, y: e.clientY };
+  });
+  window.addEventListener("mouseup", () => (isDragging = false));
+  window.addEventListener("mousemove", (e) => {
+    if (!isDragging) return;
+    const dx = e.clientX - lastMouse.x;
+    const dy = e.clientY - lastMouse.y;
+    rotZ += dx * 0.008;
+    rotX = Math.max(0.15, Math.min(1.45, rotX + dy * 0.008));
+    lastMouse = { x: e.clientX, y: e.clientY };
+  });
+  canvas.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    zoom = Math.max(0.55, Math.min(1.8, zoom - e.deltaY * 0.0008));
+  }, { passive: false });
+
+  function project(x, y, z) {
+    const w = canvas.width / window.devicePixelRatio;
+    const h = canvas.height / window.devicePixelRatio;
+    const scale = Math.min(w, h) * 0.16 * zoom;
+
+    const cosZ = Math.cos(rotZ), sinZ = Math.sin(rotZ);
+    const x1 = x * cosZ - y * sinZ;
+    const y1 = x * sinZ + y * cosZ;
+
+    const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
+    const y2 = y1 * cosX - z * sinX;
+    const z2 = y1 * sinX + z * cosX;
+
+    return {
+      px: w / 2 + x1 * scale,
+      py: h / 2 + y2 * scale * 0.85 - z2 * scale * 0.25
+    };
+  }
+
+  function drawLine3D(p1, p2, color, width = 1.5, dash = []) {
+    const a = project(p1[0], p1[1], p1[2]);
+    const b = project(p2[0], p2[1], p2[2]);
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.setLineDash(dash);
+    ctx.beginPath();
+    ctx.moveTo(a.px, a.py);
+    ctx.lineTo(b.px, b.py);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawPoint3D(p, color, radius = 5) {
+    const a = project(p[0], p[1], p[2]);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(a.px, a.py, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+
+  function drawAxes(range = 2.2) {
+    drawLine3D([-range, 0, 0], [range, 0, 0], "rgba(148,163,184,0.35)", 1);
+    drawLine3D([0, -range, 0], [0, range, 0], "rgba(148,163,184,0.35)", 1);
+    drawLine3D([0, 0, -1.5], [0, 0, 2.2], "rgba(148,163,184,0.35)", 1);
+  }
+
+  function drawSurface(fn, range = 2.0, steps = 22, colorFn = null) {
+    const step = (2 * range) / steps;
+    for (let i = 0; i < steps; i++) {
+      for (let j = 0; j < steps; j++) {
+        const x0 = -range + i * step;
+        const y0 = -range + j * step;
+        const x1 = x0 + step;
+        const y1 = y0 + step;
+
+        const z00 = fn(x0, y0);
+        const z10 = fn(x1, y0);
+        const z11 = fn(x1, y1);
+        const z01 = fn(x0, y1);
+
+        const p00 = project(x0, y0, z00);
+        const p10 = project(x1, y0, z10);
+        const p11 = project(x1, y1, z11);
+        const p01 = project(x0, y1, z01);
+
+        const avgZ = (z00 + z10 + z11 + z01) / 4;
+        ctx.fillStyle = colorFn ? colorFn(avgZ) : "rgba(56, 189, 248, 0.14)";
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.25)";
+        ctx.lineWidth = 0.7;
+
+        ctx.beginPath();
+        ctx.moveTo(p00.px, p00.py);
+        ctx.lineTo(p10.px, p10.py);
+        ctx.lineTo(p11.px, p11.py);
+        ctx.lineTo(p01.px, p01.py);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+  }
+
+  const models = {
+    tangent: {
+      fn: (x, y) => 1.4 - 0.28 * (x * x + y * y),
+      dfdx: (x, y) => -0.56 * x,
+      dfdy: (x, y) => -0.56 * y,
+      renderUI() {
+        sidebar.innerHTML = `
+          <h2>1. Tangent Plane & Partial Slopes</h2>
+          <p class="desc">Holding one variable constant slices the 3D surface into a 2D curve. The partial derivatives give the tangent slopes along the X and Y directions.</p>
+          <div class="formula-box">z = f(x, y) = 1.4 - 0.28(x² + y²)<br>∂z/∂x = -0.56x &nbsp;|&nbsp; ∂z/∂y = -0.56y</div>
+          <div class="control-group">
+            <label>Point X₀: <span id="valX">${state.x0.toFixed(2)}</span></label>
+            <input type="range" id="sliderX" min="-1.6" max="1.6" step="0.05" value="${state.x0}">
+          </div>
+          <div class="control-group">
+            <label>Point Y₀: <span id="valY">${state.y0.toFixed(2)}</span></label>
+            <input type="range" id="sliderY" min="-1.6" max="1.6" step="0.05" value="${state.y0}">
+          </div>
+          <div class="readout" id="readout"></div>
+        `;
+        document.getElementById("sliderX").oninput = (e) => {
+          state.x0 = parseFloat(e.target.value);
+          document.getElementById("valX").textContent = state.x0.toFixed(2);
+          this.updateReadout();
+        };
+        document.getElementById("sliderY").oninput = (e) => {
+          state.y0 = parseFloat(e.target.value);
+document.getElementById("valY").textContent = state.y0.toFixed(2);
+this.updateReadout();
+};
+this.updateReadout();
+},
+updateReadout() {
+const z0 = this.fn(state.x0, state.y0);
+const fx = this.dfdx(state.x0, state.y0);
+const fy = this.dfdy(state.x0, state.y0);
+const el = document.getElementById("readout");
+if (el) {
+el.innerHTML = <strong>Height z₀:</strong> ${z0.toFixed(3)}<br> <span class="badge-x">∂z/∂x (Blue Tangent):</span> ${fx.toFixed(3)}<br> <span class="badge-y">∂z/∂y (Red Tangent):</span> ${fy.toFixed(3)};
+}
+},
+draw() {
+drawAxes();
+drawSurface(this.fn, 2.0, 20);
+const { x0, y0 } = state;
+const z0 = this.fn(x0, y0);
+const fx = this.dfdx(x0, y0);
+const fy = this.dfdy(x0, y0);
+for (let t = -2.0; t < 2.0; t += 0.1) {
+drawLine3D([t, y0, this.fn(t, y0)], [t + 0.1, y0, this.fn(t + 0.1, y0)], "rgba(56,189,248,0.85)", 2);
+drawLine3D([x0, t, this.fn(x0, t)], [x0, t + 0.1, this.fn(x0, t + 0.1)], "rgba(244,63,94,0.85)", 2);
+}
+const d = 0.75;
+drawLine3D([x0 - d, y0, z0 - fx * d], [x0 + d, y0, z0 + fx * d], "#38bdf8", 3.5);
+drawLine3D([x0, y0 - d, z0 - fy * d], [x0, y0 + d, z0 + fy * d], "#f43f5e", 3.5);
+drawPoint3D([x0, y0, z0], "#facc15", 6);
+}
+},
+gradient: {
+fn: (x, y) => 1.6 * Math.exp(-0.45 * (x * x + y * y)),
+dfdx: (x, y) => -1.44 * x * Math.exp(-0.45 * (x * x + y * y)),
+dfdy: (x, y) => -1.44 * y * Math.exp(-0.45 * (x * x + y * y)),
+renderUI() {
+sidebar.innerHTML = `
+2. Gradient & Steepest Ascent
+In terrain mapping and robotics, the gradient vector ∇f combines both partial derivatives to point in the direction of steepest climb.
+∇f(x, y) = ⟨ ∂f/∂x, ∂f/∂y ⟩
+Max Rate of Climb = ||∇f||
+Position X₀: ${state.x0.toFixed(2)}
+Position Y₀: ${state.y0.toFixed(2)}
+; document.getElementById("sliderX").oninput = (e) => { state.x0 = parseFloat(e.target.value); document.getElementById("valX").textContent = state.x0.toFixed(2); this.updateReadout(); }; document.getElementById("sliderY").oninput = (e) => { state.y0 = parseFloat(e.target.value); document.getElementById("valY").textContent = state.y0.toFixed(2); this.updateReadout(); }; this.updateReadout(); }, updateReadout() { const gx = this.dfdx(state.x0, state.y0); const gy = this.dfdy(state.x0, state.y0); const mag = Math.hypot(gx, gy); const el = document.getElementById("readout"); if (el) { el.innerHTML = 
+Gradient ∇f (Green): ⟨${gx.toFixed(2)}, ${gy.toFixed(2)}⟩
+
+Steepest Slope ||∇f||: ${mag.toFixed(3)}
+; } }, draw() { drawAxes(); drawSurface(this.fn, 2.0, 22, (z) => rgba(16, 185, 129, ${0.08 + z * 0.16})`);
+const { x0, y0 } = state;
+const z0 = this.fn(x0, y0);
+const gx = this.dfdx(x0, y0);
+const gy = this.dfdy(x0, y0);
+drawLine3D([x0, y0, 0], [x0 + gx, y0 + gy, 0], "#10b981", 3);
+drawLine3D([x0, y0, 0], [x0, y0, z0], "rgba(250,204,21,0.5)", 1.5, [4, 4]);
+drawLine3D([x0, y0, z0], [x0 + gx * 0.7, y0 + gy * 0.7, z0 + (gx * gx + gy * gy) * 0.7], "#10b981", 3.5);
+drawPoint3D([x0, y0, z0], "#facc15", 6);
+}
+},
+heat: {
+fn: (x, y) => state.heatPower * Math.cos(x * 0.85) * Math.cos(y * 0.85),
+dfdx: (x, y) => -0.85 * state.heatPower * Math.sin(x * 0.85) * Math.cos(y * 0.85),
+dfdy: (x, y) => -0.85 * state.heatPower * Math.cos(x * 0.85) * Math.sin(y * 0.85),
+renderUI() {
+sidebar.innerHTML = `
+3. 2D Heat Plate Distribution
+Temperature T(x, y) across a thin metal plate forms a 3D thermal dome. Partial derivatives ∂T/∂x and ∂T/∂y measure directional heat flux.
+T(x, y) = T₀ cos(0.85x) cos(0.85y)
+Heat Flux q = -k ∇T
+Center Heat Intensity T₀: ${state.heatPower.toFixed(2)}
+Sensor X: ${state.x0.toFixed(2)}
+; document.getElementById("sliderH").oninput = (e) => { state.heatPower = parseFloat(e.target.value); document.getElementById("valH").textContent = state.heatPower.toFixed(2); this.updateReadout(); }; document.getElementById("sliderX").oninput = (e) => { state.x0 = parseFloat(e.target.value); document.getElementById("valX").textContent = state.x0.toFixed(2); this.updateReadout(); }; this.updateReadout(); }, updateReadout() { const temp = this.fn(state.x0, 0.4); const tx = this.dfdx(state.x0, 0.4); const el = document.getElementById("readout"); if (el) { el.innerHTML = 
+Sensor Temp T(x, 0.4): ${(temp * 100).toFixed(1)} °C
+
+Thermal Gradient ∂T/∂x: ${(tx * 100).toFixed(1)} °C/m
+
+Heat Flow Direction: ${tx < 0 ? "Right (+X)" : "Left (-X)"}
+; } }, draw() { drawAxes(1.85); drawSurface(this.fn, 1.8, 22, (z) => { const ratio = Math.max(0, Math.min(1, z / 1.8)); const r = Math.round(56 + ratio * 198); const g = Math.round(189 - ratio * 126); const b = Math.round(248 - ratio * 185); return rgba(${r}, ${g}, ${b}, 0.32)`;
+});
+const ySensor = 0.4;
+const z0 = this.fn(state.x0, ySensor);
+const tx = this.dfdx(state.x0, ySensor);
+drawLine3D([state.x0, ySensor, z0], [state.x0 - tx * 0.8, ySensor, z0], "#f43f5e", 3.5);
+drawPoint3D([state.x0, ySensor, z0], "#facc15", 6);
+}
+},
+lagrange: {
+fn: (x, y) => 0.35 * (x * x + y * y),
+renderUI() {
+sidebar.innerHTML = `
+4. Constrained Optimization (Lagrange)
+Minimize cost f(x, y) = 0.35(x² + y²) along a linear constraint x + y = c. At the optimal point, ∇f is parallel to ∇g.
+∇f(x, y) = λ ∇g(x, y)
+Constraint: x + y = c
+Constraint Constant c: ${state.constraintC.toFixed(2)}
+; document.getElementById("sliderC").oninput = (e) => { state.constraintC = parseFloat(e.target.value); document.getElementById("valC").textContent = state.constraintC.toFixed(2); this.updateReadout(); }; this.updateReadout(); }, updateReadout() { const optX = state.constraintC / 2; const optY = state.constraintC / 2; const minVal = this.fn(optX, optY); const el = document.getElementById("readout"); if (el) { el.innerHTML = 
+Optimal Point (x*, y*): (${optX.toFixed(2)}, ${optY.toFixed(2)})
+
+Minimum Surface Value: ${minVal.toFixed(3)}
+
+Multiplier λ: ${(0.7 * optX).toFixed(3)}
+`;
+}
+},
+draw() {
+drawAxes();
+drawSurface(this.fn, 2.0, 20, () => "rgba(168, 85, 247, 0.14)");
+const c = state.constraintC;
+for (let t = -2.0; t < 2.0; t += 0.1) {
+const y1 = c - t;
+const y2 = c - (t + 0.1);
+if (Math.abs(y1) <= 2.0 && Math.abs(y2) <= 2.0) {
+drawLine3D([t, y1, this.fn(t, y1)], [t + 0.1, y2, this.fn(t + 0.1, y2)], "#facc15", 3);
+drawLine3D([t, y1, 0], [t + 0.1, y2, 0], "rgba(250,204,21,0.45)", 1.5, [3, 3]);
+}
+}
+const optX = c / 2;
+const optY = c / 2;
+const optZ = this.fn(optX, optY);
+drawLine3D([optX, optY, 0], [optX, optY, optZ], "#10b981", 2, [4, 4]);
+drawPoint3D([optX, optY, optZ], "#10b981", 6.5);
+}
+}
+};
+document.querySelectorAll(".tab-btn").forEach((btn) => {
+btn.addEventListener("click", () => {
+document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+btn.classList.add("active");
+activeTab = btn.dataset.tab;
+models[activeTab].renderUI();
+});
+});
+function animate() {
+const w = canvas.width / window.devicePixelRatio;
+const h = canvas.height / window.devicePixelRatio;
+ctx.clearRect(0, 0, w, h);
+models[activeTab].draw();
+requestAnimationFrame(animate);
+}
+models[activeTab].renderUI();
+animate();
+
